@@ -1,0 +1,86 @@
+.login-page {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background: #f8f9ff;
+  padding: 20px;
+}
+
+.login-card {
+  width: 100%;
+  max-width: 420px;
+  padding: 40px;
+  background: white;
+  border-radius: 20px;
+  box-shadow: 0 10px 35px #5e5c9d15;
+}
+
+.login-card h1 {
+  color: #7664f5;
+  margin-bottom: 10px;
+}
+
+.login-card > p {
+  color: #818198;
+  font-size: 14px;
+  margin-bottom: 25px;
+}
+
+.login-card form {
+  display: flex;
+  flex-direction: column;
+}
+
+.login-card label {
+  margin: 12px 0 7px;
+  color: #302e4d;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.login-card input {
+  padding: 13px;
+  border: 1px solid #e5e2ff;
+  border-radius: 9px;
+  outline: none;
+}
+
+.login-card input:focus {
+  border-color: #7664f5;
+}
+
+.login-card form button {
+  margin-top: 22px;
+  padding: 14px;
+  background: #7664f5;
+  color: white;
+  border: none;
+  border-radius: 9px;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.login-card .signup-text {
+  margin-top: 22px;
+  text-align: center;
+  font-size: 13px;
+}
+
+.signup-text a {
+  color: #7664f5;
+  text-decoration: none;
+  font-weight: 600;
+}
+.close-login {
+  float: right;
+  background: transparent;
+  border: none;
+  color: #7664f5;
+  font-size: 22px;
+  cursor: pointer;
+  font-weight: 700;
+}
