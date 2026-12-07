@@ -217,11 +217,28 @@ function App() {
             setShowLogin(false);
             setShowSignup(true);
           }}
-          onLogin={(loggedInUser) => {
+          onLogin={async (loggedInUser) => {
             setUser(loggedInUser);
             setShowLogin(false);
+
+            const { data: profile, error } = await supabase
+              .from('student_profiles')
+              .select('user_id')
+              .eq('user_id', loggedInUser.id)
+              .maybeSingle();
+
+            if (error) {
+              console.error('Profile check failed:', error.message);
+              alert('Unable to load your profile. Please try again.');
+              return;
+          }
+
+          if (profile) {
+            setShowProfile(false);
+          } else {
             setShowProfile(true);
-          }}
+          }
+       }}
        />
       )}
 
