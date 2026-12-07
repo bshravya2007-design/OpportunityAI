@@ -20,6 +20,9 @@ function App() {
   const [selectedOpportunity, setSelectedOpportunity] = useState(null);
   const [opportunities, setOpportunities] = useState([]);
   const [user, setUser] = useState(null);
+  const [isPasswordRecovery, setIsPasswordRecovery] = useState(
+    () => window.location.hash.includes('type=recovery')
+  );
 
   // AI Assistant states
   const [aiInput, setAiInput] = useState('');
@@ -42,7 +45,10 @@ function App() {
 
     const {
       data: { subscription }
-    } = supabase.auth.onAuthStateChange((_event, session) => {
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setIsPasswordRecovery(true);
+      }
       setUser(session?.user ?? null);
     });
 
@@ -198,7 +204,7 @@ function App() {
     return matchesSearch && matchesCategory;
   });
   // Show password reset page when opening a recovery link
-  if (window.location.hash.includes('type=recovery')) {
+  if (isPasswordRecovery) {
     return <ResetPassword />;
   }
 
