@@ -3,15 +3,13 @@ import { useState } from 'react';
 import { supabase } from './lib/supabase';
 import './Login.css';
 
-function StudentProfile({ user, onComplete }) {
-  const [saved, setSaved] = useState(false);
+function StudentProfile({ user, existingProfile, onComplete }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
   const handleSubmit = async (event) => {
     event.preventDefault();
 
-    setSaved(false);
     setError('');
     setLoading(true);
 
@@ -34,8 +32,7 @@ function StudentProfile({ user, onComplete }) {
 
       if (saveError) throw saveError;
 
-      setSaved(true);
-      onComplete();
+      onComplete(profile);
     } catch (err) {
       setError(err.message || 'Unable to save profile. Please try again.');
     } finally {
@@ -46,15 +43,23 @@ function StudentProfile({ user, onComplete }) {
   return (
     <div className="login-page">
       <div className="login-card">
-        <h1>Student Profile</h1>
-        <p>Tell us about yourself to find better opportunities.</p>
+        <h1>{existingProfile ? 'Edit Your Profile' : 'Student Profile'}</h1>
+        <p>
+          {existingProfile
+            ? 'Update your details to keep your recommendations relevant.'
+            : 'Tell us about yourself to find better opportunities.'}
+        </p>
 
         <form onSubmit={handleSubmit}>
           <label>Full Name</label>
           <input
             type="text"
             name="fullName"
-            defaultValue={user?.user_metadata?.full_name || ''}
+            defaultValue={
+              existingProfile?.full_name ||
+              user?.user_metadata?.full_name ||
+              ''
+            }
             placeholder="Enter your name"
             required
           />
@@ -63,6 +68,7 @@ function StudentProfile({ user, onComplete }) {
           <input
             type="text"
             name="college"
+            defaultValue={existingProfile?.college_name || ''}
             placeholder="Enter your college"
             required
           />
@@ -71,12 +77,17 @@ function StudentProfile({ user, onComplete }) {
           <input
             type="text"
             name="course"
+            defaultValue={existingProfile?.course || ''}
             placeholder="e.g. Computer Science"
             required
           />
 
           <label>Current Year</label>
-          <select name="year" defaultValue="" required>
+          <select
+            name="year"
+            defaultValue={existingProfile?.current_year || ''}
+            required
+          >
             <option value="" disabled>Select your year</option>
             <option>1st Year</option>
             <option>2nd Year</option>
@@ -88,6 +99,7 @@ function StudentProfile({ user, onComplete }) {
           <input
             type="text"
             name="skills"
+            defaultValue={existingProfile?.skills || ''}
             placeholder="e.g. Python, Java, React"
             required
           />
@@ -96,19 +108,18 @@ function StudentProfile({ user, onComplete }) {
           <input
             type="text"
             name="interests"
+            defaultValue={existingProfile?.areas_of_interest || ''}
             placeholder="e.g. AI, Web Development"
             required
           />
 
           <button type="submit" disabled={loading}>
-            {loading ? 'Saving...' : 'Save Profile'}
+            {loading
+              ? 'Saving...'
+              : existingProfile
+                ? 'Update Profile'
+                : 'Save Profile'}
           </button>
-
-          {saved && (
-            <p style={{ color: 'green', marginTop: '12px' }}>
-              Profile saved successfully!
-            </p>
-          )}
 
           {error && (
             <p style={{ color: 'red', marginTop: '12px' }}>

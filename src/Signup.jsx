@@ -35,7 +35,7 @@ function Signup({ onClose, onProfile }) {
         onProfile(data.user);
       } else {
         setMessage(
-          'Account created! Please check your email to confirm your account, then log in.'
+          'Your account has been created! Please check your email to confirm your account, then log in.'
         );
       }
     } catch (err) {
@@ -47,47 +47,134 @@ function Signup({ onClose, onProfile }) {
 
   return (
     <div className="login-page">
-      <div className="login-card">
-        <button type="button" className="close-login" onClick={onClose}>
-          ✕
-        </button>
+      <div className="auth-layout">
 
-        <h1>Create Account</h1>
-        <p>Join OpportunityAI and discover new opportunities.</p>
+        <aside className="auth-visual-panel">
+          <div className="auth-brand">
+            <span className="auth-brand-icon">✦</span>
+            <span>Opportunity<span>AI</span></span>
+          </div>
 
-        <form onSubmit={handleSignup}>
-          <label>Full Name</label>
-          <input
-            type="text"
-            name="fullName"
-            placeholder="Enter your name"
-            required
-          />
+          <div className="auth-visual-content">
+            <span className="auth-eyebrow">YOUR JOURNEY BEGINS HERE</span>
 
-          <label>Email Address</label>
-          <input
-            type="email"
-            name="email"
-            placeholder="Enter your email"
-            required
-          />
+            <h2>
+              Dream bigger.
+              <br />
+              <span>Discover more.</span>
+            </h2>
 
-          <label>Password</label>
-          <input
-            type="password"
-            name="password"
-            placeholder="Create a password"
-            minLength="6"
-            required
-          />
+            <p>
+              Build your student profile, discover exciting opportunities
+              and let AI help you find the possibilities that fit you.
+            </p>
 
-          <button type="submit" disabled={loading}>
-            {loading ? 'Creating account...' : 'Sign Up'}
+            <div className="auth-feature-list">
+              <div><span>✦</span> Personalized opportunity discovery</div>
+              <div><span>✓</span> Recommendations based on your skills</div>
+              <div><span>↗</span> Your future, one step at a time</div>
+            </div>
+          </div>
+
+          <div className="auth-visual-footer">
+            Made for students. Built for possibilities.
+          </div>
+
+          <div className="auth-decoration auth-decoration-one" />
+          <div className="auth-decoration auth-decoration-two" />
+        </aside>
+
+        <div className="login-card signup-card">
+          <button
+            type="button"
+            className="close-login"
+            onClick={onClose}
+            aria-label="Close signup"
+          >
+            ✕
           </button>
 
-          {error && <p style={{ color: 'red' }}>{error}</p>}
-          {message && <p style={{ color: 'green' }}>{message}</p>}
-        </form>
+          <div className="auth-form-heading">
+            <span className="auth-form-icon">✦</span>
+            <span className="auth-form-label">GET STARTED FOR FREE</span>
+            <h1>Create your account</h1>
+            <p>
+              Join OpportunityAI and start discovering opportunities
+              designed around your potential.
+            </p>
+          </div>
+
+          <form onSubmit={handleSignup}>
+            <label htmlFor="signup-name">Full name</label>
+            <input
+              id="signup-name"
+              type="text"
+              name="fullName"
+              placeholder="Enter your full name"
+              autoComplete="name"
+              required
+            />
+
+            <label htmlFor="signup-email">Email address</label>
+            <input
+              id="signup-email"
+              type="email"
+              name="email"
+              placeholder="you@example.com"
+              autoComplete="email"
+              required
+            />
+
+            <label htmlFor="signup-password">Create password</label>
+            <input
+              id="signup-password"
+              type="password"
+              name="password"
+              placeholder="At least 6 characters"
+              autoComplete="new-password"
+              minLength="6"
+              required
+            />
+
+            <p className="auth-password-hint">
+              Use at least 6 characters for your password.
+            </p>
+
+            <button type="submit" disabled={loading}>
+              {loading ? 'Creating your account...' : 'Create my account ↗'}
+            </button>
+
+            {error && (
+              <p className="error-message" role="alert">{error}</p>
+            )}
+
+            {message && (
+              <p className="success-message" role="status">{message}</p>
+            )}
+          </form>
+
+          <div className="auth-divider">
+            <span />
+            <small>ALREADY A MEMBER?</small>
+            <span />
+          </div>
+
+          <p className="signup-text">
+            Already have an account?{' '}
+            <button
+              type="button"
+              className="auth-text-button"
+              onClick={onClose}
+            >
+              Back to login
+            </button>
+          </p>
+
+          <p className="auth-security-note">
+            <span>🔒</span> Your account and profile stay secure.
+          </p>
+        </div>
+
       </div>
     </div>
   );

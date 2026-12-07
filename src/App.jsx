@@ -1,3 +1,4 @@
+
 import { supabase } from './lib/supabase';
 import { useState, useEffect, useRef } from 'react';
 import ReactMarkdown from 'react-markdown';
@@ -11,20 +12,24 @@ import ResetPassword from './ResetPassword';
 import './App.css';
 
 function App() {
-  const [search, setSearch] = useState('');
+  const [user, setUser] = useState(null);
+  const [studentProfile, setStudentProfile] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
+
   const [showLogin, setShowLogin] = useState(false);
   const [showSignup, setShowSignup] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
-  const [submittedSearch, setSubmittedSearch] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState('All');
-  const [selectedOpportunity, setSelectedOpportunity] = useState(null);
-  const [opportunities, setOpportunities] = useState([]);
-  const [user, setUser] = useState(null);
+
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(
     () => window.location.hash.includes('type=recovery')
   );
 
-  // AI Assistant states
+  const [search, setSearch] = useState('');
+  const [submittedSearch, setSubmittedSearch] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState('All');
+  const [selectedOpportunity, setSelectedOpportunity] = useState(null);
+  const [opportunities, setOpportunities] = useState([]);
+
   const [aiInput, setAiInput] = useState('');
   const [aiMessages, setAiMessages] = useState([]);
   const [aiLoading, setAiLoading] = useState(false);
@@ -33,15 +38,54 @@ function App() {
 
   const aiMessagesEndRef = useRef(null);
 
-  // Keep the latest chat message visible
+  // Load the student's saved profile
+  const fetchStudentProfile = async (currentUser) => {
+    if (!currentUser) {
+      setStudentProfile(null);
+      return null;
+    }
+
+    const { data, error } = await supabase
+      .from('student_profiles')
+      .select('*')
+      .eq('user_id', currentUser.id)
+      .maybeSingle();
+
+    if (error) {
+      console.error('Profile loading failed:', error.message);
+      return null;
+    }
+
+    setStudentProfile(data);
+    return data;
+  };
+
+  // Restore login session and listen for authentication changes
   useEffect(() => {
-    aiMessagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [aiMessages, aiLoading, showAiChat]);
-  // Check whether a student is logged in
-  useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      setUser(data.session?.user ?? null);
-    });
+    let mounted = true;
+
+    const initializeSession = async () => {
+      const { data, error } = await supabase.auth.getSession();
+
+      if (error) {
+        console.error('Session loading failed:', error.message);
+      }
+
+      if (!mounted) return;
+
+      const currentUser = data.session?.user ?? null;
+      setUser(currentUser);
+
+      if (currentUser) {
+        await fetchStudentProfile(currentUser);
+      }
+
+      if (mounted) {
+        setAuthLoading(false);
+      }
+    };
+
+    initializeSession();
 
     const {
       data: { subscription }
@@ -49,23 +93,82 @@ function App() {
       if (event === 'PASSWORD_RECOVERY') {
         setIsPasswordRecovery(true);
       }
-      setUser(session?.user ?? null);
+
+      const currentUser = session?.user ?? null;
+      setUser(currentUser);
+
+      if (!currentUser) {
+        setStudentProfile(null);
+        setShowProfile(false);
+        setAuthLoading(false);
+      } else {
+        setAuthLoading(true);
+
+        Promise.resolve().then(async () => {
+          await fetchStudentProfile(currentUser);
+
+          if (mounted) {
+            setAuthLoading(false);
+          }
+        });
+      }
     });
 
-    return () => subscription.unsubscribe();
+    return () => {
+      mounted = false;
+      subscription.unsubscribe();
+    };
   }, []);
+
+  // Automatically open the profile form for a first-time student
+  useEffect(() => {
+    if (user && !authLoading && !studentProfile) {
+      setShowProfile(true);
+    }
+  }, [user, authLoading, studentProfile]);
 
   // Load opportunities
   useEffect(() => {
-    testBackend();
+    testBackend().catch((error) => {
+      console.error('Backend connection failed:', error);
+    });
 
     const loadOpportunities = async () => {
       const data = await getOpportunities();
-      setOpportunities(data);
+      setOpportunities(data || []);
     };
 
     loadOpportunities();
   }, []);
+
+  // Keep latest chatbot message visible
+  useEffect(() => {
+    aiMessagesEndRef.current?.scrollIntoView({
+      behavior: 'smooth'
+    });
+  }, [aiMessages, aiLoading, showAiChat]);
+
+  // Format skills
+  const formatSkills = (skills) => {
+    if (Array.isArray(skills)) {
+      return skills.join(', ');
+    }
+
+    return skills || 'Not specified';
+  };
+
+  // Format deadline
+  const formatDeadline = (deadline) => {
+    if (!deadline) return 'Not specified';
+
+    const date = new Date(deadline + 'T00:00:00');
+
+    return date.toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric'
+    });
+  };
 
   // Send message to Gemini AI
   const sendAIMessage = async (message) => {
@@ -101,8 +204,8 @@ function App() {
     }
   };
 
-  const handleAskAI = async (e) => {
-    e.preventDefault();
+  const handleAskAI = async (event) => {
+    event.preventDefault();
 
     if (!aiInput.trim() || aiLoading) return;
 
@@ -114,7 +217,7 @@ function App() {
     sendAIMessage(question);
   };
 
-  // Update feedback fields
+  // Update feedback
   const handleFeedbackChange = (index, field, value) => {
     setFeedbackDrafts((previous) => ({
       ...previous,
@@ -125,7 +228,7 @@ function App() {
     }));
   };
 
-  // Submit feedback to backend
+  // Submit AI feedback
   const handleFeedbackSubmit = async (index, message) => {
     const draft = feedbackDrafts[index];
 
@@ -167,133 +270,174 @@ function App() {
     }
   };
 
-  // Clear chat and feedback
   const clearAIChat = () => {
     setAiMessages([]);
     setFeedbackDrafts({});
   };
 
-  const formatSkills = (skills) => {
-    if (Array.isArray(skills)) {
-      return skills.join(', ');
-    }
-
-    return skills || 'Not specified';
-  };
-
-  const formatDeadline = (deadline) => {
-    if (!deadline) return 'Not specified';
-
-    const date = new Date(deadline + 'T00:00:00');
-
-    return date.toLocaleDateString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric'
-    });
-  };
-
+  // Search and category filtering
   const filteredOpportunities = opportunities.filter((item) => {
-    const matchesSearch = `${item.title} ${item.type} ${formatSkills(item.skills)}`
-      .toLowerCase()
-      .includes(submittedSearch.toLowerCase());
+    const matchesSearch = (
+      `${item.title} ${item.type} ${formatSkills(item.skills)}`
+    ).toLowerCase().includes(submittedSearch.toLowerCase());
 
     const matchesCategory =
-      selectedCategory === 'All' || item.type === selectedCategory;
+      selectedCategory === 'All' ||
+      item.type === selectedCategory;
 
     return matchesSearch && matchesCategory;
   });
-  // Show password reset page when opening a recovery link
+
+  // Prioritize opportunities matching student skills and interests
+  const recommendedOpportunities = [...filteredOpportunities].sort(
+    (a, b) => {
+      const studentKeywords = [
+        studentProfile?.skills,
+        studentProfile?.areas_of_interest,
+        studentProfile?.course
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase()
+        .split(/[,\s]+/)
+        .filter((word) => word.length > 2);
+
+      const getScore = (item) => {
+        const opportunityText = [
+          item.title,
+          item.type,
+          formatSkills(item.skills),
+          item.description
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+
+        return studentKeywords.reduce(
+          (score, keyword) =>
+            score + (opportunityText.includes(keyword) ? 1 : 0),
+          0
+        );
+      };
+
+      return getScore(b) - getScore(a);
+    }
+  );
+
+  // Login handler
+  const handleLogin = async (loggedInUser) => {
+    setUser(loggedInUser);
+    setShowLogin(false);
+    setAuthLoading(true);
+
+    const profile = await fetchStudentProfile(loggedInUser);
+
+    setAuthLoading(false);
+
+    if (profile) {
+      setShowProfile(false);
+    } else {
+      setShowProfile(true);
+    }
+  };
+
+  // Signup handler
+  const handleSignup = (newUser) => {
+    setUser(newUser);
+    setShowSignup(false);
+    setStudentProfile(null);
+    setShowProfile(true);
+  };
+
+  // Profile completion or update
+  const handleProfileComplete = (updatedProfile) => {
+    setStudentProfile(updatedProfile);
+    setShowProfile(false);
+  };
+
+  // Logout
+  const handleLogout = async () => {
+    const { error } = await supabase.auth.signOut();
+
+    if (error) {
+      alert('Unable to log out. Please try again.');
+      return;
+    }
+
+    setUser(null);
+    setStudentProfile(null);
+    setShowProfile(false);
+    setShowAiChat(false);
+    setAiMessages([]);
+    setSearch('');
+    setSubmittedSearch('');
+    setSelectedCategory('All');
+  };
+
+  // Password recovery
   if (isPasswordRecovery) {
     return <ResetPassword />;
   }
 
-  return (
-    <div className="app">
-      {showLogin && (
-        <Login
-          onClose={() => setShowLogin(false)}
-          onSignup={() => {
-            setShowLogin(false);
-            setShowSignup(true);
-          }}
-          onLogin={async (loggedInUser) => {
-            setUser(loggedInUser);
-            setShowLogin(false);
-
-            const { data: profile, error } = await supabase
-              .from('student_profiles')
-              .select('user_id')
-              .eq('user_id', loggedInUser.id)
-              .maybeSingle();
-
-            if (error) {
-              console.error('Profile check failed:', error.message);
-              alert('Unable to load your profile. Please try again.');
-              return;
-          }
-
-          if (profile) {
-            setShowProfile(false);
-          } else {
-            setShowProfile(true);
-          }
-       }}
-       />
-      )}
-
-      {showSignup && (
-        <Signup
-          onClose={() => setShowSignup(false)}
-          onProfile={(newUser) => {
-            setUser(newUser);
-            setShowSignup(false);
-            setShowProfile(true);
-          }}
-        />
-      )}
-
-      {showProfile && (
-        <StudentProfile
-          user={user}
-          onComplete={() => setShowProfile(false)}
-        />
-     )}
-
-      {/* NAVIGATION */}
-      <nav className="navbar">
-        <a href="#" className="logo">
-          <span className="logo-icon">✦</span>
-          Opportunity<span>AI</span>
-        </a>
-
-        <div className="nav-links">
-          <a href="#opportunities">Explore</a>
-          <a href="#how-it-works">How it works</a>
-          <a href="#about">About</a>
+  // Loading screen
+  if (authLoading) {
+    return (
+      <div className="auth-loading-screen">
+        <div className="auth-loading-logo">
+          ✦ Opportunity<span>AI</span>
         </div>
+        <p>Preparing your student experience...</p>
+      </div>
+    );
+  }
 
-        <div className="nav-actions">
-          <button
-            className="login-btn"
-            onClick={() => setShowLogin(true)}
-          >
-            Log in
-          </button>
+  // Login-first welcome screen
+  if (!user) {
+    return (
+      <div className="auth-gate">
+        {showLogin && (
+          <Login
+            onClose={() => setShowLogin(false)}
+            onSignup={() => {
+              setShowLogin(false);
+              setShowSignup(true);
+            }}
+            onLogin={handleLogin}
+          />
+        )}
 
-          <button
-            className="nav-cta"
-            onClick={() => setShowSignup(true)}
-          >
-            Get started ↗
-          </button>
-        </div>
-      </nav>
+        {showSignup && (
+          <Signup
+            onClose={() => setShowSignup(false)}
+            onProfile={handleSignup}
+          />
+        )}
 
-      <main>
-        {/* HERO SECTION */}
-        <section className="hero">
-          <div className="hero-content">
+        <nav className="navbar auth-gate-navbar">
+          <a href="#" className="logo">
+            <span className="logo-icon">✦</span>
+            Opportunity<span>AI</span>
+          </a>
+
+          <div className="nav-actions">
+            <button
+              className="login-btn"
+              onClick={() => setShowLogin(true)}
+            >
+              Log in
+            </button>
+
+            <button
+              className="nav-cta"
+              onClick={() => setShowSignup(true)}
+            >
+              Get started ↗
+            </button>
+          </div>
+        </nav>
+
+        <main className="auth-gate-content">
+          <div className="auth-gate-copy">
             <div className="announcement">
               <span className="announcement-dot"></span>
               YOUR NEXT OPPORTUNITY STARTS HERE
@@ -314,24 +458,16 @@ function App() {
             <div className="hero-buttons">
               <button
                 className="primary-btn"
-                onClick={() =>
-                  document.getElementById('opportunities')?.scrollIntoView({
-                    behavior: 'smooth'
-                  })
-                }
+                onClick={() => setShowSignup(true)}
               >
-                Discover opportunities <span>↗</span>
+                Create your account ↗
               </button>
 
               <button
                 className="secondary-btn"
-                onClick={() =>
-                  document.getElementById('how-it-works')?.scrollIntoView({
-                    behavior: 'smooth'
-                  })
-                }
+                onClick={() => setShowLogin(true)}
               >
-                How it works <span>▷</span>
+                Already registered? Log in
               </button>
             </div>
 
@@ -341,97 +477,222 @@ function App() {
             </div>
           </div>
 
-          <div className="hero-visual">
-            <div className="visual-glow"></div>
-
-            <div className="floating-tag tag-top">
-              <span className="tag-icon">✦</span>
-              AI-powered matching
-            </div>
-
+          <div className="auth-gate-preview">
             <div className="preview-card">
               <div className="preview-header">
                 <div>
-                  <span className="preview-label">YOUR DISCOVERIES</span>
+                  <span className="preview-label">
+                    YOUR DISCOVERIES
+                  </span>
                   <h3>Made for your future</h3>
                 </div>
                 <span className="preview-sparkle">✦</span>
               </div>
 
-              <div className="match-card">
-                <div className="opportunity-icon purple-icon">AI</div>
-                <div className="opportunity-info">
-                  <h4>AI / ML Internship</h4>
-                  <p>Demo Organization · Internship</p>
+              {[
+                ['AI / ML Internship', 'Internship', '94%'],
+                ['Buildathon 2026', 'Hackathon', '89%'],
+                ['Python Certification', 'Certification', '86%']
+              ].map(([title, type, score]) => (
+                <div className="match-card" key={title}>
+                  <div className="opportunity-icon purple-icon">
+                    ✦
+                  </div>
+                  <div className="opportunity-info">
+                    <h4>{title}</h4>
+                    <p>{type}</p>
+                  </div>
+                  <div className="match-score">
+                    <strong>{score}</strong>
+                    <span>match</span>
+                  </div>
                 </div>
-                <div className="match-score">
-                  <strong>94%</strong>
-                  <span>match</span>
-                </div>
-              </div>
-
-              <div className="match-card">
-                <div className="opportunity-icon blue-icon">⌘</div>
-                <div className="opportunity-info">
-                  <h4>Buildathon 2026</h4>
-                  <p>Demo Organization · Hackathon</p>
-                </div>
-                <div className="match-score">
-                  <strong>89%</strong>
-                  <span>match</span>
-                </div>
-              </div>
-
-              <div className="match-card">
-                <div className="opportunity-icon lavender-icon">✧</div>
-                <div className="opportunity-info">
-                  <h4>Python Certification</h4>
-                  <p>Demo Organization · Certification</p>
-                </div>
-                <div className="match-score">
-                  <strong>86%</strong>
-                  <span>match</span>
-                </div>
-              </div>
+              ))}
 
               <div className="preview-footer">
                 <span className="footer-sparkle">✦</span>
                 <span>Recommendations tailored to you</span>
               </div>
             </div>
+          </div>
+        </main>
 
-            <div className="floating-tag tag-bottom">
-              <span className="verified-icon">✓</span>
-              Verified opportunities
+        <footer className="auth-gate-footer">
+          <p>Discover opportunities. Match your potential.</p>
+        </footer>
+      </div>
+    );
+  }
+
+  // First-time student profile form or profile editing
+  if (showProfile || !studentProfile) {
+    return (
+      <StudentProfile
+        user={user}
+        existingProfile={studentProfile}
+        onComplete={handleProfileComplete}
+      />
+    );
+  }
+
+  // Main student dashboard
+  return (
+    <div className="app student-dashboard">
+      {showLogin && (
+        <Login
+          onClose={() => setShowLogin(false)}
+          onSignup={() => {
+            setShowLogin(false);
+            setShowSignup(true);
+          }}
+          onLogin={handleLogin}
+        />
+      )}
+
+      {showSignup && (
+        <Signup
+          onClose={() => setShowSignup(false)}
+          onProfile={handleSignup}
+        />
+      )}
+
+      <nav className="navbar">
+        <a href="#" className="logo">
+          <span className="logo-icon">✦</span>
+          Opportunity<span>AI</span>
+        </a>
+
+        <div className="nav-links">
+          <a href="#dashboard">Dashboard</a>
+          <a href="#opportunities">Opportunities</a>
+          <a href="#student-assistant">AI Assistant</a>
+        </div>
+
+        <div className="nav-actions">
+          <button
+            className="login-btn"
+            onClick={() => setShowProfile(true)}
+          >
+            My Profile
+          </button>
+
+          <button
+            className="nav-cta"
+            onClick={handleLogout}
+          >
+            Log out
+          </button>
+        </div>
+      </nav>
+
+      <main>
+        {/* PERSONALIZED DASHBOARD */}
+        <section
+          id="dashboard"
+          className="student-welcome-section"
+        >
+          <div className="student-welcome-content">
+            <span className="section-label">
+              YOUR PERSONALIZED SPACE
+            </span>
+
+            <h1>
+              Welcome back,{' '}
+              <span>
+                {studentProfile.full_name?.split(' ')[0] || 'Student'}
+              </span>!
+            </h1>
+
+            <p>
+              Your next opportunity is waiting. Explore opportunities
+              selected around your skills and interests.
+            </p>
+
+            <button
+              className="primary-btn"
+              onClick={() =>
+                document.getElementById('opportunities')?.scrollIntoView({
+                  behavior: 'smooth'
+                })
+              }
+            >
+              Explore opportunities ↗
+            </button>
+          </div>
+
+          <div className="student-profile-summary">
+            <div className="student-avatar">
+              {studentProfile.full_name?.charAt(0)?.toUpperCase() || 'S'}
+            </div>
+
+            <h2>{studentProfile.full_name}</h2>
+            <p>{studentProfile.college_name}</p>
+
+            <div className="student-detail-line">
+              <span>Course</span>
+              <strong>{studentProfile.course}</strong>
+            </div>
+
+            <div className="student-detail-line">
+              <span>Academic year</span>
+              <strong>{studentProfile.current_year}</strong>
+            </div>
+
+            <div className="student-profile-tags">
+              <span>Skills</span>
+              <p>{studentProfile.skills}</p>
+            </div>
+
+            <div className="student-profile-tags">
+              <span>Interests</span>
+              <p>{studentProfile.areas_of_interest}</p>
+            </div>
+
+            <button
+              className="secondary-btn"
+              onClick={() => setShowProfile(true)}
+            >
+              Edit my profile
+            </button>
+          </div>
+        </section>
+
+        {/* DASHBOARD QUICK INFORMATION */}
+        <section className="student-stats-section">
+          <div className="student-stat-card">
+            <span>✦</span>
+            <div>
+              <strong>{opportunities.length}</strong>
+              <p>Available opportunities</p>
+            </div>
+          </div>
+
+          <div className="student-stat-card">
+            <span>◎</span>
+            <div>
+              <strong>{filteredOpportunities.length}</strong>
+              <p>Matching results</p>
+            </div>
+          </div>
+
+          <div className="student-stat-card">
+            <span>⌘</span>
+            <div>
+              <strong>{studentProfile.current_year}</strong>
+              <p>Your academic year</p>
             </div>
           </div>
         </section>
 
-        {/* TRUST SECTION */}
-        <section className="trust-section">
-          <p>ONE PLACE FOR YOUR NEXT BIG STEP</p>
-
-          <div className="trust-items">
-            <span>✧ Internships</span>
-            <span>⌘ Hackathons</span>
-            <span>✦ Certifications</span>
-            <span>◎ Skill matching</span>
-          </div>
-        </section>
-
-        {/* EXPLORE OPPORTUNITIES */}
+        {/* OPPORTUNITIES */}
         <section className="explore-section" id="opportunities">
           <div className="section-heading">
             <div>
               <span className="section-label">
-                EXPLORE YOUR POSSIBILITIES
+                RECOMMENDED FOR YOU
               </span>
               <h2>Find what moves you forward.</h2>
             </div>
-
-            <a href="#opportunities" className="view-all">
-              View all opportunities ↗
-            </a>
           </div>
 
           <div className="search-box">
@@ -439,50 +700,42 @@ function App() {
 
             <input
               type="text"
-              placeholder="Try “AI internships for 2nd-year CSE students”"
+              placeholder="Search internships, hackathons, certifications..."
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(event) => setSearch(event.target.value)}
             />
 
-            <button onClick={() => setSubmittedSearch(search.trim())}>
-              Search opportunities ↗
+            <button
+              onClick={() => setSubmittedSearch(search.trim())}
+            >
+              Search ↗
             </button>
           </div>
 
           {submittedSearch && (
             <p className="search-result">
-              Showing opportunities for: <strong>{submittedSearch}</strong>
+              Showing opportunities for:{' '}
+              <strong>{submittedSearch}</strong>
             </p>
           )}
 
           <div className="category-list">
-            <button
-              className={`category ${selectedCategory === 'All' ? 'active' : ''}`}
-              onClick={() => setSelectedCategory('All')}
-            >
-              All opportunities
-            </button>
-
-            <button
-              className={`category ${selectedCategory === 'Internship' ? 'active' : ''}`}
-              onClick={() => setSelectedCategory('Internship')}
-            >
-              Internships
-            </button>
-
-            <button
-              className={`category ${selectedCategory === 'Hackathon' ? 'active' : ''}`}
-              onClick={() => setSelectedCategory('Hackathon')}
-            >
-              Hackathons
-            </button>
-
-            <button
-              className={`category ${selectedCategory === 'Certification' ? 'active' : ''}`}
-              onClick={() => setSelectedCategory('Certification')}
-            >
-              Certifications
-            </button>
+            {[
+              ['All', 'All opportunities'],
+              ['Internship', 'Internships'],
+              ['Hackathon', 'Hackathons'],
+              ['Certification', 'Certifications']
+            ].map(([value, label]) => (
+              <button
+                key={value}
+                className={`category ${
+                  selectedCategory === value ? 'active' : ''
+                }`}
+                onClick={() => setSelectedCategory(value)}
+              >
+                {label}
+              </button>
+            ))}
           </div>
 
           {selectedOpportunity && (
@@ -490,21 +743,25 @@ function App() {
               <h2>{selectedOpportunity.title}</h2>
 
               <p>
-                Organization: {selectedOpportunity.organization || 'Not specified'}
+                Organization:{' '}
+                {selectedOpportunity.organization || 'Not specified'}
               </p>
 
               <p>Type: {selectedOpportunity.type}</p>
 
               <p>
-                Description: {selectedOpportunity.description || 'Not available'}
+                Description:{' '}
+                {selectedOpportunity.description || 'Not available'}
               </p>
 
               <p>
-                Skills required: {formatSkills(selectedOpportunity.skills)}
+                Skills required:{' '}
+                {formatSkills(selectedOpportunity.skills)}
               </p>
 
               <p>
-                Deadline: {formatDeadline(selectedOpportunity.deadline)}
+                Deadline:{' '}
+                {formatDeadline(selectedOpportunity.deadline)}
               </p>
 
               {selectedOpportunity.apply_url && (
@@ -529,19 +786,23 @@ function App() {
           )}
 
           <div className="opportunity-list">
-            {filteredOpportunities.length > 0 ? (
-              filteredOpportunities.map((item) => (
+            {recommendedOpportunities.length > 0 ? (
+              recommendedOpportunities.map((item) => (
                 <div className="opportunity-result" key={item.id}>
                   <div>
                     <span className="result-type">{item.type}</span>
                     <h3>{item.title}</h3>
 
                     <p>
-                      Organization: {item.organization || 'Not specified'}
+                      Organization:{' '}
+                      {item.organization || 'Not specified'}
                     </p>
 
                     <p>Skills: {formatSkills(item.skills)}</p>
-                    <p>Deadline: {formatDeadline(item.deadline)}</p>
+
+                    <p>
+                      Deadline: {formatDeadline(item.deadline)}
+                    </p>
                   </div>
 
                   <button
@@ -560,46 +821,31 @@ function App() {
           </div>
         </section>
 
-        {/* HOW IT WORKS */}
-        <section className="how-section" id="how-it-works">
-          <span className="section-label">A SMARTER WAY TO DISCOVER</span>
-          <h2>Less searching. More growing.</h2>
+        {/* AI ASSISTANT INTRODUCTION */}
+        <section
+          className="how-section"
+          id="student-assistant"
+        >
+          <span className="section-label">
+            YOUR AI CAREER COMPANION
+          </span>
 
-          <div className="how-grid">
-            <div className="how-card">
-              <span className="step-number">01</span>
-              <div className="how-icon">◎</div>
-              <h3>Tell us about you</h3>
-              <p>
-                Share your skills, interests, course, and what
-                you want to explore.
-              </p>
-            </div>
+          <h2>Need help finding your next step?</h2>
 
-            <div className="how-card">
-              <span className="step-number">02</span>
-              <div className="how-icon">✦</div>
-              <h3>Let AI find your fit</h3>
-              <p>
-                Get personalized recommendations based on your
-                skills and eligibility.
-              </p>
-            </div>
+          <p>
+            Ask OpportunityAI about internships, hackathons, certifications,
+            career paths, or the skills you should develop.
+          </p>
 
-            <div className="how-card">
-              <span className="step-number">03</span>
-              <div className="how-icon">↗</div>
-              <h3>Take your next step</h3>
-              <p>
-                Explore verified details, deadlines, and official
-                application links.
-              </p>
-            </div>
-          </div>
+          <button
+            className="primary-btn"
+            onClick={() => setShowAiChat(true)}
+          >
+            Chat with OpportunityAI ↗
+          </button>
         </section>
       </main>
 
-      {/* FOOTER */}
       <footer id="about">
         <a href="#" className="logo">
           <span className="logo-icon">✦</span>
@@ -607,6 +853,13 @@ function App() {
         </a>
 
         <p>Discover opportunities. Match your potential.</p>
+
+        <button
+          className="login-btn"
+          onClick={handleLogout}
+        >
+          Log out
+        </button>
       </footer>
 
       {/* FLOATING AI ASSISTANT */}
@@ -652,11 +905,12 @@ function App() {
               {aiMessages.length === 0 ? (
                 <div className="ai-welcome-panel">
                   <div className="ai-welcome-icon">✦</div>
+
                   <h3>What can I help you discover?</h3>
+
                   <p>
-                    Ask about real opportunities in our database,
-                    get career guidance, or find skills to build
-                    for your next role.
+                    Ask about opportunities, get career guidance,
+                    or find skills to build for your next role.
                   </p>
 
                   <div className="ai-suggestions">
@@ -695,7 +949,6 @@ function App() {
                             {message.text}
                           </ReactMarkdown>
 
-                          {/* FEEDBACK RATING */}
                           {!message.text.startsWith(
                             'Sorry, I could not connect'
                           ) && (
@@ -792,11 +1045,14 @@ function App() {
               {aiLoading && (
                 <div className="ai-message-row assistant">
                   <span className="ai-message-avatar">✦</span>
+
                   <div
                     className="ai-message assistant ai-typing"
                     aria-label="AI is thinking"
                   >
-                    <span></span><span></span><span></span>
+                    <span></span>
+                    <span></span>
+                    <span></span>
                   </div>
                 </div>
               )}
@@ -804,12 +1060,15 @@ function App() {
               <div ref={aiMessagesEndRef} />
             </div>
 
-            <form className="ai-chat-form" onSubmit={handleAskAI}>
+            <form
+              className="ai-chat-form"
+              onSubmit={handleAskAI}
+            >
               <input
                 type="text"
                 placeholder="Ask about internships, hackathons, skills..."
                 value={aiInput}
-                onChange={(e) => setAiInput(e.target.value)}
+                onChange={(event) => setAiInput(event.target.value)}
                 disabled={aiLoading}
                 aria-label="Ask OpportunityAI a question"
               />
@@ -830,9 +1089,13 @@ function App() {
 
         <button
           type="button"
-          className={`floating-ai-button ${showAiChat ? 'active' : ''}`}
+          className={`floating-ai-button ${
+            showAiChat ? 'active' : ''
+          }`}
           onClick={() => setShowAiChat((previous) => !previous)}
-          aria-label={showAiChat ? 'Close AI assistant' : 'Open AI assistant'}
+          aria-label={
+            showAiChat ? 'Close AI assistant' : 'Open AI assistant'
+          }
         >
           {showAiChat ? '×' : '✦'}
         </button>
