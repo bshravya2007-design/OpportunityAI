@@ -1,4 +1,4 @@
-
+import { supabase } from './lib/supabase';
 import { useState, useEffect, useRef } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -7,6 +7,7 @@ import { askAI, submitAIFeedback } from './services/ai';
 import Login from './Login';
 import Signup from './Signup';
 import StudentProfile from './StudentProfile';
+import ResetPassword from './ResetPassword';
 import './App.css';
 
 function App() {
@@ -18,6 +19,7 @@ function App() {
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [selectedOpportunity, setSelectedOpportunity] = useState(null);
   const [opportunities, setOpportunities] = useState([]);
+  const [user, setUser] = useState(null);
 
   // AI Assistant states
   const [aiInput, setAiInput] = useState('');
@@ -32,6 +34,20 @@ function App() {
   useEffect(() => {
     aiMessagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [aiMessages, aiLoading, showAiChat]);
+  // Check whether a student is logged in
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => {
+      setUser(data.session?.user ?? null);
+    });
+
+    const {
+      data: { subscription }
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUser(session?.user ?? null);
+    });
+
+    return () => subscription.unsubscribe();
+  }, []);
 
   // Load opportunities
   useEffect(() => {
@@ -181,6 +197,10 @@ function App() {
 
     return matchesSearch && matchesCategory;
   });
+  // Show password reset page when opening a recovery link
+  if (window.location.hash.includes('type=recovery')) {
+    return <ResetPassword />;
+  }
 
   return (
     <div className="app">
@@ -191,20 +211,26 @@ function App() {
             setShowLogin(false);
             setShowSignup(true);
           }}
-        />
+          onLogin={(loggedInUser) => {
+            setUser(loggedInUser);
+            setShowLogin(false);
+            setShowProfile(true);
+          }}
+       />
       )}
 
       {showSignup && (
         <Signup
           onClose={() => setShowSignup(false)}
-          onProfile={() => {
+          onProfile={(newUser) => {
+            setUser(newUser);
             setShowSignup(false);
             setShowProfile(true);
           }}
         />
       )}
 
-      {showProfile && <StudentProfile />}
+      {showProfile && <StudentProfile user={user} />}
 
       {/* NAVIGATION */}
       <nav className="navbar">

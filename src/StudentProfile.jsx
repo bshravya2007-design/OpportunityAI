@@ -1,9 +1,9 @@
 
 import { useState } from 'react';
-import { saveStudentProfile } from './services/api';
+import { supabase } from './lib/supabase';
 import './Login.css';
 
-function StudentProfile() {
+function StudentProfile({ user }) {
   const [saved, setSaved] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -18,18 +18,23 @@ function StudentProfile() {
     const formData = new FormData(event.currentTarget);
 
     const profile = {
-      fullName: formData.get('fullName'),
-      college: formData.get('college'),
+      user_id: user.id,
+      full_name: formData.get('fullName'),
+      college_name: formData.get('college'),
       course: formData.get('course'),
-      year: formData.get('year'),
+      current_year: formData.get('year'),
       skills: formData.get('skills'),
-      interests: formData.get('interests')
+      areas_of_interest: formData.get('interests')
     };
 
     try {
-      const result = await saveStudentProfile(profile);
+      const { error: saveError } = await supabase
+        .from('student_profiles')
+        .upsert(profile, { onConflict: 'user_id' });
+
+      if (saveError) throw saveError;
+
       setSaved(true);
-      console.log(result.message);
     } catch (err) {
       setError(err.message || 'Unable to save profile. Please try again.');
     } finally {
@@ -48,6 +53,7 @@ function StudentProfile() {
           <input
             type="text"
             name="fullName"
+            defaultValue={user?.user_metadata?.full_name || ''}
             placeholder="Enter your name"
             required
           />
