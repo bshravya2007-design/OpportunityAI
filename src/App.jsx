@@ -236,7 +236,12 @@ function App() {
         />
       )}
 
-      {showProfile && <StudentProfile user={user} />}
+      {showProfile && (
+        <StudentProfile
+          user={user}
+          onComplete={() => setShowProfile(false)}
+        />
+     )}
 
       {/* NAVIGATION */}
       <nav className="navbar">

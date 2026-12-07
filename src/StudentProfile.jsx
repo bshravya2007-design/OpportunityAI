@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { supabase } from './lib/supabase';
 import './Login.css';
 
-function StudentProfile({ user }) {
+function StudentProfile({ user, onComplete }) {
   const [saved, setSaved] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -35,6 +35,7 @@ function StudentProfile({ user }) {
       if (saveError) throw saveError;
 
       setSaved(true);
+      onComplete();
     } catch (err) {
       setError(err.message || 'Unable to save profile. Please try again.');
     } finally {
